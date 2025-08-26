@@ -1,0 +1,31 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<Shell
+    x:Class="Blog_App.MainPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:local="clr-namespace:Blog_App"
+    Title="Blog_App">
+
+    <TabBar>
+        <ShellContent Title="Home"
+                      Icon="home.svg"
+                      Route="home"
+                      ContentTemplate="{DataTemplate local:HomePage}"/>
+
+        <ShellContent Title="Posts"
+                      Icon="post.svg"
+                      Route="posts"
+                      ContentTemplate="{DataTemplate local:PostsHostPage}"/>
+
+        <ShellContent Title="Write"
+                      Icon="write.svg"
+                      Route="write"
+                      ContentTemplate="{DataTemplate local:WritePostHostPage}"/>
+
+        <ShellContent Title="Profile"
+                      Icon="profile.svg"
+                      Route="profile"
+                      ContentTemplate="{DataTemplate local:ProfileHostPage}"/>
+    </TabBar>
+
+</Shell>

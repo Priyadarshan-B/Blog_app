@@ -1,0 +1,180 @@
+@page "/write-post"
+@inject AppState AppState
+@using Blog_App.Models
+@using Blog_App.Services
+@using Blog_App.Shared
+@inject MongoService MongoService
+@inject SupabaseStorageService StorageService
+@inject IAuthService AuthService
+@inject IMauiNavigationService MauiNavigation
+@inject NavigationManager Navigation
+
+@inject IJSRuntime JSRuntime
+
+<div class="container mt-4">
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="mb-3">
+                <label for="title" class="form-label">Title</label>
+                <input id="title" class="form-control" @bind="title" placeholder="Enter post title" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Content</label>
+                <div id="editor"></div>
+            </div>
+
+            <div class="mb-3">
+                <label for="imageUpload" class="form-label">Cover Images</label>
+                <InputFile id="imageUpload" OnChange="OnFilesSelected" class="form-control" multiple />
+            </div>
+
+            @if (imagePreviews.Any())
+            {
+                <div class="mb-3">
+                    <label class="form-label">Image Previews</label>
+                    <div class="d-flex flex-wrap gap-2 border p-2 rounded">
+                        @foreach (var previewUrl in imagePreviews)
+                        {
+                            <img src="@previewUrl" class="img-thumbnail"
+                                style="width: 100px; height: 100px; object-fit: cover;" />
+                        }
+                    </div>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(statusMessage))
+            {
+                <div class="alert alert-info" role="alert">
+                    @statusMessage
+                </div>
+            }
+
+            <button class="btn btn-primary" @onclick="SubmitPost" disabled="@(isSubmitting)">
+                @if (isSubmitting)
+                {
+                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                    <span> Creating...</span>
+                }
+                else
+                {
+                    <span>Submit Post</span>
+                }
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string title;
+    private List<IBrowserFile> selectedFiles = new();
+    private List<string> imagePreviews = new();
+    private bool isSubmitting = false;
+    private string statusMessage = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JSRuntime.InvokeVoidAsync("createToastEditor");
+        }
+    }
+
+    private async Task OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        selectedFiles.Clear();
+        imagePreviews.Clear();
+        var files = e.GetMultipleFiles(maximumFileCount: 10);
+        selectedFiles.AddRange(files);
+
+        foreach (var file in selectedFiles)
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var base64 = Convert.ToBase64String(ms.ToArray());
+            imagePreviews.Add($"data:{file.ContentType};base64,{base64}");
+        }
+        StateHasChanged();
+    }
+
+    private async Task SubmitPost()
+    {
+        var contentAsHtml = await JSRuntime.InvokeAsync<string>("getEditorContent");
+
+        if (isSubmitting || string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(contentAsHtml))
+        {
+            statusMessage = "Title and content cannot be empty.";
+            return;
+        }
+
+        isSubmitting = true;
+        statusMessage = "Processing your post...";
+        StateHasChanged();
+
+        var user = await AuthService.GetCurrentUserAsync();
+        @* string imageUrl = null; *@
+
+          var supabasePost = new SupabasePost
+        {
+            Title = title,
+            Content = contentAsHtml,
+            Author = user?.Email ?? "anonymous@example.com",
+            ImageUrl = new List<string>(),
+            DatePosted = DateTime.UtcNow,
+        };
+
+        if (selectedFiles.Any())
+        {
+            var firstFile = selectedFiles.First();
+            try
+            {
+                foreach (var file in selectedFiles)
+            {
+                statusMessage = $"Uploading {file.Name}...";
+                await using var fileStream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+                var fileName = $"{Guid.NewGuid()}-{file.Name}";
+                var uploadedUrl = await StorageService.UploadImageAsync(fileStream, fileName);
+                supabasePost.ImageUrl.Add(uploadedUrl);
+            }
+            }
+            catch (Exception ex)
+            {
+                statusMessage = $"Error uploading image: {ex.Message}";
+                isSubmitting = false;
+                StateHasChanged();
+                return;
+            }
+        }
+        try
+        {
+            statusMessage = "Adding post to database...";
+            await StorageService.AddPostAsync(supabasePost);
+            AppState.NotifyPostsUpdated();
+            statusMessage = "Post created successfully! Redirecting...";
+
+            title = string.Empty;
+            selectedFiles.Clear();
+            imagePreviews.Clear();
+            await JSRuntime.InvokeVoidAsync("setEditorContent", "");
+
+            StateHasChanged();
+            await Task.Delay(1500);
+            await GoToPosts();
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Database Error: {ex.ToString()}";
+        }
+        finally
+        {
+            isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task GoToPosts()
+    {
+        await Shell.Current.GoToAsync("//posts");
+    }
+}

@@ -1,0 +1,210 @@
+@page "/profile"
+@using Blog_App.Services
+@using Blog_App.Models
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+@inject IMauiNavigationService MauiNavigation
+
+@using Microsoft.Maui.Controls
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.WebView.Maui
+
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-md-7 col-lg-5">
+            <div class="card shadow-lg border-0 p-4">
+                @if (isLoading)
+                {
+                    <div class="text-center py-4">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2 text-muted">Loading profile...</p>
+                    </div>
+                }
+                else if (userDetails != null)
+                {
+                    <div class="d-flex flex-column align-items-center mb-4">
+                        <img src="@(string.IsNullOrEmpty(userDetails.AvatarUrl) ? $"https://ui-avatars.com/api/?name={userDetails.Name}&background=0D8ABC&color=fff&size=128" : userDetails.AvatarUrl)"
+                            class="rounded-circle shadow mb-3" style="width: 96px; height: 96px; object-fit: cover;"
+                            alt="avatar" />
+                        <h4 class="mb-1">@userDetails.Name</h4>
+                        <p class="text-muted mb-0">@userDetails.Email</p>
+                        @if (userDetails.EmailVerified)
+                        {
+                            <span class="badge bg-success mt-2">
+                                <i class="bi bi-check-circle-fill me-1"></i>Email Verified
+                            </span>
+                        }
+                    </div>
+
+                    @* <div class="row mb-3">
+                        <div class="col-6">
+                            <label class="form-label text-muted">First Name</label>
+                            <p class="fw-semibold">@(userDetails.GivenName ?? "Not provided")</p>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label text-muted">Last Name</label>
+                            <p class="fw-semibold">@(userDetails.FamilyName ?? "Not provided")</p>
+                        </div>
+                    </div> *@
+
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Account Created</label>
+                        <p class="fw-semibold">@userDetails.CreatedAt.ToString("MMMM dd, yyyy")</p>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Last Sign In</label>
+                        <p class="fw-semibold">@userDetails.LastSignInAt.ToString("MMMM dd, yyyy 'at' h:mm tt")</p>
+                    </div>
+
+                    <div class="d-grid gap-2 mt-4">
+                        <button class="btn btn-outline-primary" @onclick="RefreshProfile">
+                            <i class="bi bi-arrow-clockwise me-2"></i>Refresh Profile
+                        </button>
+                        <button class="btn btn-outline-danger" @onclick="SignOut">
+                            <i class="bi bi-box-arrow-right me-2"></i>Sign Out
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center py-4">
+                        <i class="bi bi-person-x display-1 text-muted mb-3"></i>
+                        <h4>Not Signed In</h4>
+                        <p class="text-muted">Please sign in to view your profile.</p>
+                        <button class="btn btn-primary" @onclick="GoToLogin">Go to Login</button>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(ToastMessage))
+    {
+        <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 2000;">
+            <div class="toast show align-items-center text-white @ToastBgClass border-0" role="alert">
+                <div class="d-flex">
+                    <div class="toast-body">@ToastMessage</div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" @onclick="HideToast"></button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private UserDetails? userDetails;
+    private bool isLoading = true;
+    private string ToastMessage = string.Empty;
+    private string ToastBgClass = "bg-success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUserDetails();
+
+        // Subscribe to user changes
+        AuthService.OnUserChanged += OnUserChanged;
+    }
+
+    private async Task LoadUserDetails()
+    {
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            userDetails = await AuthService.GetUserDetailsAsync();
+
+            if (userDetails == null)
+            {
+
+                var isAuthenticated = await AuthService.IsAuthenticatedAsync();
+                if (!isAuthenticated)
+                {
+
+                    MauiNavigation.NavigateToBlazorMauiPage<Blog_App.Components.Pages.LoginPage>();
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowToast("Error", $"Failed to load profile: {ex.Message}", "error");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshProfile()
+    {
+        await LoadUserDetails();
+        ShowToast("Success", "Profile refreshed successfully!", "success");
+    }
+
+    private async Task SignOut()
+    {
+        try
+        {
+            await AuthService.SignOutAsync();
+            userDetails = null;
+            ShowToast("Success", "Signed out successfully!", "success");
+
+            // Use the new service for navigation
+            MauiNavigation.NavigateToBlazorMauiPage<Blog_App.Components.Pages.LoginPage>();
+        }
+        catch (Exception ex)
+        {
+            ShowToast("Error", $"Failed to sign out: {ex.Message}", "error");
+        }
+    }
+
+    private void GoToLogin()
+    {
+        // Use the new service for navigation
+        MauiNavigation.NavigateToBlazorMauiPage<Blog_App.Components.Pages.LoginPage>();
+    }
+
+    private void OnUserChanged(UserDetails? user)
+    {
+        userDetails = user;
+        StateHasChanged();
+    }
+
+    private void ShowToast(string title, string message, string type = "info")
+    {
+        ToastBgClass = type switch
+        {
+            "error" => "bg-danger",
+            "success" => "bg-success",
+            "warning" => "bg-warning",
+            _ => "bg-info"
+        };
+        ToastMessage = message;
+        StateHasChanged();
+
+        Task.Delay(3000).ContinueWith(_ =>
+        {
+            MainThread.InvokeOnMainThreadAsync(() =>
+    {
+            HideToast();
+        });
+        });
+    }
+
+    private void HideToast()
+    {
+        ToastMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        AuthService.OnUserChanged -= OnUserChanged;
+    }
+}

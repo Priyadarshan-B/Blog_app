@@ -1,0 +1,252 @@
+@page "/postdetails"
+@using Blog_App.Models
+@using Blog_App.Services
+@using MudBlazor
+@inject SupabaseStorageService SupabaseService
+@inject IAuthService AuthService
+
+<div class="container py-3">
+    @if (post == null)
+    {
+        <div class="text-center">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <h2 class="fw-bold">@post.Title</h2>
+        <p class="text-muted mb-3">By @post.Author - @post.DatePosted.ToLocalTime().ToString("MMM dd, yyyy")</p>
+
+        @if (post.ImageUrl != null && post.ImageUrl.Any())
+        {
+            <div class="mud-carousel-wrapper mb-4">
+                <MudCarousel TData="string" AutoCycle="true" CycleInterval="4000" ShowArrows="true" ShowBullets="true"
+                    Class="rounded shadow-sm responsive-carousel">
+                    @foreach (var img in post.ImageUrl)
+                    {
+                        <MudCarouselItem>
+                            <img src="@img" alt="Post image" class="carousel-img" @onclick="@(() => OpenImagePreview(img))" />
+                        </MudCarouselItem>
+                    }
+                </MudCarousel>
+            </div>
+            
+        }
+@if (_showPreview)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color:rgba(0,0,0,0.7);" @onclick="CloseImagePreview">
+        <div class="modal-dialog modal-dialog-centered modal-lg" @onclick:stopPropagation>
+            <div class="modal-content bg-dark">
+                <div class="modal-body text-center">
+                    <img src="@_previewImage" alt="Preview" class="img-fluid rounded" />
+                </div>
+                <div class="modal-footer justify-content-center">
+                    <button type="button" class="btn btn-light" @onclick="CloseImagePreview">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
+        <div class="mb-4 post-content" style="white-space: normal; overflow-wrap: break-word;">
+            @((MarkupString)post.Content)
+        </div>
+
+        <div class="my-3 d-flex align-items-center gap-3">
+            <span class="me-3" style="cursor: pointer; opacity:@(userHasLiked ? "0.5" : "1")"
+                @onclick="() => LikePost(post.Id)" disabled="@userHasLiked">
+                <i class="bi bi-hand-thumbs-up-fill text-primary"></i> @(post.LikedBy?.Count ?? 0)
+            </span>
+
+            <span class="me-3" style="cursor: pointer; opacity:@(userHasDisliked ? "0.5" : "1")"
+                @onclick="() => ShowDislikePopup(post.Id)" disabled="@userHasDisliked">
+                <i class="bi bi-hand-thumbs-down-fill text-danger"></i> @(post.DislikedBy?.Count ?? 0)
+            </span>
+
+            <span class="text-secondary">
+                <i class="bi bi-chat-dots-fill"></i> @(post.Comments?.Count ?? 0)
+            </span>
+        </div>
+
+
+        <hr />
+
+        <div class="comments-section">
+            <h4 class="mb-3">Comments</h4>
+
+            <div class="mb-3">
+                <textarea @bind="newComment" class="form-control" placeholder="Write a comment..."></textarea>
+                <button class="btn btn-primary mt-2" @onclick="SubmitComment">Add Comment</button>
+            </div>
+
+            @if (post.Comments != null && post.Comments.Any())
+            {
+                @foreach (var comment in post.Comments.OrderByDescending(c => c.Date))
+                {
+                    <div class="card mb-2 border-0 border-start border-3 border-secondary">
+                        <div class="card-body">
+                            <p class="card-text">@comment.Message</p>
+                            <footer class="blockquote-footer">
+                                @comment.User on <cite>@comment.Date.ToLocalTime().ToString("MMM dd, hh:mm tt")</cite>
+                            </footer>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="text-muted">No comments yet.</div>
+            }
+        </div>
+    }
+</div>
+
+@if (showDislikeModal && !userHasDisliked)
+{
+    <div class="modal fade show" style="display:block; background-color:rgba(0,0,0,0.5);" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Why do you dislike this post?</h5>
+                    <button type="button" class="btn-close" @onclick="CloseDislikePopup"></button>
+                </div>
+                <div class="modal-body">
+                    <select class="form-select" @bind="selectedReason">
+                        <option value="" disabled selected>Please select a reason...</option>
+                        @foreach (var reason in dislikeReasons)
+                        {
+                            <option value="@reason">@reason</option>
+                        }
+                    </select>
+
+                    @if (selectedReason == "Other")
+                    {
+                        <div class="mt-2">
+                            <input type="text" class="form-control" placeholder="Please specify your reason"
+                                @bind="customReason" />
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseDislikePopup">Cancel</button>
+                    <button type="button" class="btn btn-danger" @onclick="SubmitDislike">Submit</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string PostId { get; set; }
+
+    private SupabasePost post;
+    private string newComment;
+
+    // Dislike modal state
+    private bool showDislikeModal = false;
+    private string selectedReason;
+    private string customReason;
+    private string currentPostId;
+    private bool userHasLiked;
+    private bool userHasDisliked;
+    private bool _showPreview;
+    private string? _previewImage;
+
+
+    private readonly List<string> dislikeReasons = new()
+{
+"Spam",
+"Offensive",
+"Irrelevant",
+"Other"
+};
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!string.IsNullOrEmpty(PostId))
+        {
+            post = await SupabaseService.GetPostByIdAsync(PostId);
+
+            var user = await AuthService.GetCurrentUserAsync();
+            if (user != null && post != null)
+            {
+                userHasLiked = post.LikedBy?.Contains(user.Email) ?? false;
+                userHasDisliked = post.DislikedBy?.Any(d => d.User == user.Email) ?? false;
+            }
+        }
+    }
+private void OpenImagePreview(string img)
+    {
+        _previewImage = img;
+        _showPreview = true;
+    }
+
+    private void CloseImagePreview()
+{
+    _showPreview = false;
+    _previewImage = null;
+}
+    private async Task LikePost(string postId)
+    {
+        var user = await AuthService.GetCurrentUserAsync();
+        if (user == null || userHasLiked) return;
+
+        await SupabaseService.LikePostAsync(postId, user.Email);
+        post = await SupabaseService.GetPostByIdAsync(PostId);
+
+        userHasLiked = post.LikedBy?.Contains(user.Email) ?? false;
+        userHasDisliked = post.DislikedBy?.Any(d => d.User == user.Email) ?? false;
+
+        StateHasChanged();
+    }
+    private void ShowDislikePopup(string postId)
+    {
+        currentPostId = postId;
+        selectedReason = "";
+        customReason = string.Empty;
+        showDislikeModal = true;
+    }
+
+    private void CloseDislikePopup()
+    {
+        showDislikeModal = false;
+    }
+
+    private async Task SubmitDislike()
+    {
+        var user = await AuthService.GetCurrentUserAsync();
+        if (user == null || userHasDisliked) return;
+
+        var reason = selectedReason == "Other" ? customReason : selectedReason;
+        if (string.IsNullOrWhiteSpace(reason)) return;
+
+        await SupabaseService.DislikePostAsync(currentPostId, user.Email, reason);
+        post = await SupabaseService.GetPostByIdAsync(PostId);
+
+        userHasLiked = post.LikedBy?.Contains(user.Email) ?? false;
+        userHasDisliked = post.DislikedBy?.Any(d => d.User == user.Email) ?? false;
+
+        CloseDislikePopup();
+        StateHasChanged();
+    }
+    private async Task SubmitComment()
+    {
+        var user = await AuthService.GetCurrentUserAsync();
+        if (user == null || string.IsNullOrWhiteSpace(newComment)) return;
+
+        await SupabaseService.AddCommentAsync(PostId, user.Name, newComment);
+        newComment = string.Empty;
+        post = await SupabaseService.GetPostByIdAsync(PostId);
+        StateHasChanged();
+    }
+
+    private async Task GoBack()
+    {
+        await Shell.Current.GoToAsync("..");
+    }
+}

@@ -1,0 +1,105 @@
+# Build results
+bin/
+obj/
+[Bb]uild/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# VS Code
+.vscode/
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# MAUI Resources Cache
+wwwroot/Assets/**/*.bin
+wwwroot/Assets/**/*.obj
+wwwroot/Audios/**/*.bin
+wwwroot/Audios/**/*.obj
+
+# Android
+*.apk
+*.ap_ 
+*.aab
+*.dex
+*.class
+*.keystore
+*.jks
+*.zipalign
+local.properties
+.gradle/
+**/android/bin/
+**/android/obj/
+
+# iOS
+*.ipa
+*.dSYM.zip
+*.dSYM
+**/iOS/bin/
+**/iOS/obj/
+# Xcode
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+*.xccheckout
+*.moved-aside
+DerivedData/
+*.hmap
+*.ipa
+*.xcuserstate
+project.xcworkspace/
+
+# Windows (WinUI)
+*.appx
+*.appxbundle
+*.appxupload
+*.appxsym
+*.msix
+*.msixbundle
+*.msixupload
+*.msixsym
+
+# Node / npm (if you use frontend assets in wwwroot)
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Logs
+*.log
+
+# Crashlytics / Google Services (if using Firebase)
+google-services.json
+GoogleService-Info.plist
+
+# Sensitive files
+secrets.json
+*.pfx
+*.snk
