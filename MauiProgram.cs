@@ -5,7 +5,7 @@ using Blog_App.Shared;
 using MudBlazor.Services;
 using Supabase;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Maui.Devices;   // ✅ DeviceInfo & DevicePlatform
+using Microsoft.Maui.Devices;   
 using System;
 using System.Net.Http;
 
@@ -58,19 +58,18 @@ namespace Blog_App
 
     if (DeviceInfo.Platform == DevicePlatform.Android)
     {
-        // Try 10.0.2.2 first, fallback to LAN
         try
         {
             var testClient = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-            var response = testClient.GetAsync("http://10.0.2.2:5182/health").Result;
+            var response = testClient.GetAsync("http://10.0.2.2:5182/Search/health").Result;
             if (response.IsSuccessStatusCode)
                 baseUrl = "http://10.0.2.2:5182/";
             else
-                baseUrl = "http://10.130.21.66:5182/";
+                baseUrl = "http://10.173.215.42:5182/";
         }
         catch
         {
-            baseUrl = "http://10.130.21.66:5182/";
+            baseUrl = "http://10.173.215.42:5182/";
         }
     }
     else if (DeviceInfo.Platform == DevicePlatform.iOS)
@@ -83,7 +82,7 @@ namespace Blog_App
     }
     else
     {
-        baseUrl = "http://10.130.21.66:5182/";
+        baseUrl = "http://10.173.215.42:5182/";
     }
 
     return new HttpClient { BaseAddress = new Uri(baseUrl) };

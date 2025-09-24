@@ -15,27 +15,35 @@
             {
                 if (msg.IsUser)
                 {
-                    <!-- User Message -->
                     <div class="d-flex justify-content-end mb-3">
                         <div class="me-2 text-end">
                             <div class="p-2 px-3 bg-primary text-white rounded-3 d-inline-block">
                                 @msg.Text
                             </div>
                         </div>
-                        <img src="https://cdn-icons-png.flaticon.com/512/847/847969.png" 
+                        <img src="https://cdn-icons-png.flaticon.com/512/847/847969.png"
                              class="rounded-circle" width="40" height="40" alt="User" />
                     </div>
                 }
                 else
                 {
-                    <!-- Bot Message -->
-                    <div class="d-flex justify-content-start mb-3">
-                        <img src="https://cdn-icons-png.flaticon.com/512/4712/4712027.png" 
-                             class="rounded-circle me-2" width="40" height="40" alt="Bot" />
-                        <div>
-                            <div class="p-2 px-3 bg-light text-dark rounded-3 d-inline-block">
-                                @msg.Text
+                    <div class="d-flex flex-column justify-content-start mb-3">
+                        <div class="d-flex">
+                            <img src="https://cdn-icons-png.flaticon.com/512/4712/4712027.png"
+                                 class="rounded-circle me-2" width="40" height="40" alt="Bot" />
+                            <div>
+                                <div class="p-2 px-3 bg-light text-dark rounded-3 d-inline-block">
+                                    @msg.Text
+                                </div>
                             </div>
+                        </div>
+
+                        <!-- "In Detail" button for each bot response -->
+                        <div class="ms-5 mt-1">
+                            <button class="btn btn-sm btn-outline-secondary"
+                                    @onclick="() => RequestInDetail(msg)">
+                                In Detail
+                            </button>
                         </div>
                     </div>
                 }
@@ -44,7 +52,7 @@
             @if (isLoading)
             {
                 <div class="d-flex justify-content-start mb-3">
-                    <img src="https://cdn-icons-png.flaticon.com/512/4712/4712027.png" 
+                    <img src="https://cdn-icons-png.flaticon.com/512/4712/4712027.png"
                          class="rounded-circle me-2" width="40" height="40" alt="Bot" />
                     <div class="p-2 px-3 bg-light text-muted rounded-3 d-inline-block">
                         <div class="spinner-border spinner-border-sm text-secondary me-2" role="status"></div>
@@ -55,7 +63,7 @@
         </div>
 
         <div class="card-footer d-flex">
-            <input type="text" class="form-control me-2" placeholder="Type a message..." 
+            <input type="text" class="form-control me-2" placeholder="Type a message..."
                    @bind="query" @onkeypress="HandleKeyPress" />
             <button class="btn btn-primary" @onclick="SendQuery">
                 <i class="bi bi-send"></i>
@@ -70,6 +78,7 @@
         display: flex;
         flex-direction: column;
     }
+
     .chat-body {
         flex: 1;
         overflow-y: auto;
@@ -81,6 +90,7 @@
     private string query;
     private string userId;
     private bool isLoading = false;
+    private string lastBotResponse;
 
     private List<ChatMessage> messages = new();
 
@@ -94,18 +104,22 @@
     {
         if (string.IsNullOrWhiteSpace(query)) return;
 
-        // Add user message
         messages.Add(new ChatMessage { Text = query, IsUser = true });
         var currentQuery = query;
         query = string.Empty;
 
-        // Show typing indicator
         isLoading = true;
         StateHasChanged();
 
         try
         {
-            var payload = new { query = currentQuery, userId };
+            var payload = new
+            {
+                query = currentQuery,
+                userId,
+                context = currentQuery.Trim().ToLower().Contains("in detail") ? lastBotResponse : null
+            };
+
             Console.WriteLine($"Sending payload: {JsonSerializer.Serialize(payload)}");
             var res = await Http.PostAsJsonAsync("Search/search", payload);
 
@@ -114,11 +128,55 @@
                 var json = await res.Content.ReadFromJsonAsync<JsonElement>();
                 var summary = json.GetProperty("summary").GetString();
                 Console.WriteLine($"Received summary: {summary}");
+                lastBotResponse = summary;
                 messages.Add(new ChatMessage { Text = summary, IsUser = false });
             }
             else
             {
                 messages.Add(new ChatMessage { Text = "❌ Failed to fetch response.", IsUser = false });
+            }
+        }
+        catch (Exception ex)
+        {
+            messages.Add(new ChatMessage { Text = $"⚠️ Error: {ex.Message}", IsUser = false });
+        }
+        finally
+        {
+            isLoading = false;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task RequestInDetail(ChatMessage msg)
+    {
+        if (string.IsNullOrWhiteSpace(msg.Text)) return;
+
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var payload = new
+            {
+                query = "give me more points", // force expansion
+                userId,
+                context = msg.Text // previous bot response
+            };
+
+            Console.WriteLine($"Sending 'In Detail' payload: {JsonSerializer.Serialize(payload)}");
+            var res = await Http.PostAsJsonAsync("Search/search", payload);
+
+            if (res.IsSuccessStatusCode)
+            {
+                var json = await res.Content.ReadFromJsonAsync<JsonElement>();
+                var detail = json.GetProperty("summary").GetString();
+                lastBotResponse = detail;
+                messages.Add(new ChatMessage { Text = detail, IsUser = false });
+            }
+            else
+            {
+                messages.Add(new ChatMessage { Text = "❌ Failed to fetch detailed response.", IsUser = false });
             }
         }
         catch (Exception ex)
